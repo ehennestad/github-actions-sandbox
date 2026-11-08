@@ -1,0 +1,32 @@
+name: Probe movefile with an existing destination
+
+on:
+  push:
+    branches: [ investigate-movefile-existing-destination ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe ${{ matrix.release }} on Windows
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2023a, latest ]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+
+      - name: Run probe
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); probeMovefileExistingDestination
