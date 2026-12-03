@@ -111,3 +111,46 @@ jobs:
           echo x> y.tmp
           call commands.cmd
           exit /b 0
+      # A leading "~" in a folder argument: which shells expand it, and what
+      # the command receives with and without the expansion of click.
+      - name: Tilde, PowerShell 7
+        env:
+          EBRAINS_BUCKET_SYNC_CONFIG_DIR: ${{ runner.temp }}/config-pwsh
+        run: |
+          New-Item -ItemType Directory $HOME/probe-root | Out-Null
+          Set-PSDebug -Trace 1
+          python -c "import sys, os; print(sys.argv[1:], [os.path.expanduser(a) for a in sys.argv[1:]])" ~ ~/probe-root ~\probe-root "~/probe-root" '~/probe-root' --page=~/probe-root
+          python probe.py buckets root ~/probe-root
+          python probe.py buckets root
+          python probe.py buckets root --clear
+          $env:PROBE_NO_EXPAND = "1"
+          python probe.py buckets root ~/probe-root
+          python probe.py buckets root
+          exit 0
+      - name: Tilde, Windows PowerShell 5.1
+        shell: powershell
+        env:
+          EBRAINS_BUCKET_SYNC_CONFIG_DIR: ${{ runner.temp }}/config-powershell
+        run: |
+          Set-PSDebug -Trace 1
+          python -c "import sys, os; print(sys.argv[1:], [os.path.expanduser(a) for a in sys.argv[1:]])" ~ ~/probe-root ~\probe-root "~/probe-root" '~/probe-root' --page=~/probe-root
+          python probe.py buckets root ~/probe-root
+          python probe.py buckets root
+          python probe.py buckets root --clear
+          $env:PROBE_NO_EXPAND = "1"
+          python probe.py buckets root ~/probe-root
+          python probe.py buckets root
+          exit 0
+      - name: Tilde, cmd
+        shell: cmd
+        env:
+          EBRAINS_BUCKET_SYNC_CONFIG_DIR: ${{ runner.temp }}/config-cmd
+        run: |
+          python -c "import sys, os; print(sys.argv[1:], [os.path.expanduser(a) for a in sys.argv[1:]])" ~ ~/probe-root ~\probe-root "~/probe-root" --page=~/probe-root %%USERPROFILE%%\probe-root
+          python probe.py buckets root ~/probe-root
+          python probe.py buckets root
+          python probe.py buckets root --clear
+          set PROBE_NO_EXPAND=1
+          python probe.py buckets root ~/probe-root
+          python probe.py buckets root
+          exit /b 0
