@@ -154,3 +154,77 @@ jobs:
           python probe.py buckets root ~/probe-root
           python probe.py buckets root
           exit /b 0
+
+  # The fix: cli.py and test_cli.py of the fix laid over a clone of main.
+  verify-fix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.12"
+      - name: Clone the project and install it
+        run: |
+          git clone --quiet https://github.com/ehennestad/ebrains-bucket-sync project
+          Set-Location project
+          git log --oneline -1
+          uv sync --dev
+      - name: The new tests against cli.py of main
+        working-directory: project
+        run: |
+          Copy-Item ../tools/windows-wildcard-arguments/fix/test_cli.py tests/test_cli.py
+          uv run pytest tests/test_cli.py -q -k "not_expanded or current_folder"
+          Write-Host "exit status: $LASTEXITCODE"
+          exit 0
+      - name: The tests against cli.py of the fix
+        working-directory: project
+        run: |
+          Copy-Item ../tools/windows-wildcard-arguments/fix/cli.py src/ebrains_bucket_sync/cli.py
+          uv run pytest -q
+      - name: Make a dataset folder with matching files next to it
+        working-directory: project
+        run: |
+          New-Item -ItemType Directory my-dataset/sub-01 | Out-Null
+          Set-Content my-dataset/README.md "readme"
+          Set-Content my-dataset/sub-01/b.tmp "temporary"
+          Set-Content 'my-dataset/sub-01/~$notes.docx' "lock"
+          Set-Content my-dataset/sub-01/._a.tif "resource fork"
+          Set-Content ._stray "x"
+          Set-Content x.tmp "x"
+          Set-Content y.tmp "x"
+          New-Item -ItemType Directory $HOME/probe-root | Out-Null
+          Copy-Item ../tools/windows-wildcard-arguments/probe.py probe.py
+      - name: Patterns and tilde, PowerShell 7
+        working-directory: project
+        env:
+          EBRAINS_BUCKET_SYNC_CONFIG_DIR: ${{ runner.temp }}/fix-pwsh
+        run: |
+          Set-PSDebug -Trace 1
+          .venv\Scripts\python probe.py push my-dataset b --dry-run --exclude "*.tmp" --exclude "._*" --exclude "~$*"
+          .venv\Scripts\ebrains-bucket-sync buckets root ~/probe-root
+          .venv\Scripts\ebrains-bucket-sync buckets root
+          .venv\Scripts\ebrains-bucket-sync buckets root --clear
+          .venv\Scripts\ebrains-bucket-sync buckets root "~\probe-root"
+          .venv\Scripts\ebrains-bucket-sync buckets root
+          exit 0
+      - name: Patterns and tilde, Windows PowerShell 5.1
+        working-directory: project
+        shell: powershell
+        env:
+          EBRAINS_BUCKET_SYNC_CONFIG_DIR: ${{ runner.temp }}/fix-powershell
+        run: |
+          Set-PSDebug -Trace 1
+          .venv\Scripts\python probe.py push my-dataset b --dry-run --exclude "*.tmp" --exclude "._*" --exclude "~$*"
+          .venv\Scripts\ebrains-bucket-sync buckets root ~/probe-root
+          .venv\Scripts\ebrains-bucket-sync buckets root
+          exit 0
+      - name: Patterns and tilde, cmd
+        working-directory: project
+        shell: cmd
+        env:
+          EBRAINS_BUCKET_SYNC_CONFIG_DIR: ${{ runner.temp }}/fix-cmd
+        run: |
+          .venv\Scripts\python probe.py push my-dataset b --dry-run --exclude "*.tmp" --exclude "._*" --exclude "~$*"
+          .venv\Scripts\ebrains-bucket-sync buckets root ~/probe-root
+          .venv\Scripts\ebrains-bucket-sync buckets root
+          exit /b 0
