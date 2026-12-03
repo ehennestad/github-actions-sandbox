@@ -82,6 +82,24 @@ jobs:
           ./commands.ps1
           Remove-Item ._stray, x.tmp, y.tmp
           exit 0
+      - name: Windows PowerShell 5.1, what it passes to a program
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          Set-PSDebug -Trace 1
+          python -c "import sys; print(sys.argv[1:])" --exclude "._*" --exclude '._*' --exclude ._* --exclude "*.tmp" --exclude "~$*" --exclude '~$*'
+      - name: Windows PowerShell 5.1, no matching file in the current folder
+        shell: powershell
+        run: ./commands.ps1; exit 0
+      - name: Windows PowerShell 5.1, matching files in the current folder
+        shell: powershell
+        run: |
+          Set-Content ._stray "x"
+          Set-Content x.tmp "x"
+          Set-Content y.tmp "x"
+          ./commands.ps1
+          Remove-Item ._stray, x.tmp, y.tmp
+          exit 0
       - name: cmd, no matching file in the current folder
         shell: cmd
         run: commands.cmd & exit /b 0
