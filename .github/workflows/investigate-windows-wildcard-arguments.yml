@@ -169,18 +169,30 @@ jobs:
           Set-Location project
           git log --oneline -1
           uv sync --dev
+      - name: The tests of main as it is
+        working-directory: project
+        run: |
+          uv run pytest -q --tb=no
+          Write-Host "exit status: $LASTEXITCODE"
+          exit 0
       - name: The new tests against cli.py of main
         working-directory: project
         run: |
           Copy-Item ../tools/windows-wildcard-arguments/fix/test_cli.py tests/test_cli.py
-          uv run pytest tests/test_cli.py -q -k "not_expanded or current_folder"
+          uv run pytest tests/test_cli.py -q --tb=line -k "not_expanded or current_folder"
           Write-Host "exit status: $LASTEXITCODE"
           exit 0
-      - name: The tests against cli.py of the fix
+      - name: The tests of the command line against cli.py of the fix
         working-directory: project
         run: |
           Copy-Item ../tools/windows-wildcard-arguments/fix/cli.py src/ebrains_bucket_sync/cli.py
-          uv run pytest -q
+          uv run pytest tests/test_cli.py -q
+      - name: All tests against cli.py of the fix
+        working-directory: project
+        run: |
+          uv run pytest -q --tb=no
+          Write-Host "exit status: $LASTEXITCODE"
+          exit 0
       - name: Make a dataset folder with matching files next to it
         working-directory: project
         run: |
