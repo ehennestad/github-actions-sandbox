@@ -1,0 +1,95 @@
+name: Investigate wildcard arguments on Windows
+
+# Which exclude patterns reach ebrains-bucket-sync unchanged when they are
+# typed in PowerShell and in cmd, with and without files in the current
+# folder that the patterns match.
+
+on:
+  push:
+    branches: [investigate-windows-wildcard-arguments]
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tools/windows-wildcard-arguments
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install ebrains-bucket-sync from main
+        run: |
+          python -m pip install "git+https://github.com/ehennestad/ebrains-bucket-sync@main"
+          ebrains-bucket-sync --version
+          python -c "import click, importlib.metadata as m; print('click', m.version('click'))"
+          $PSVersionTable.PSVersion
+      - name: Make a dataset folder
+        run: |
+          New-Item -ItemType Directory my-dataset/sub-01 | Out-Null
+          Set-Content my-dataset/README.md "readme"
+          Set-Content my-dataset/sub-01/a.tif "data"
+          Set-Content my-dataset/sub-01/._a.tif "resource fork"
+          Set-Content my-dataset/sub-01/.DS_Store "finder"
+          Set-Content 'my-dataset/sub-01/~$notes.docx' "lock"
+          Set-Content my-dataset/sub-01/b.tmp "temporary"
+          Set-Content my-dataset/c.tmp "temporary"
+          Set-Content my-dataset/d.tmp "temporary"
+          Set-Content dataset.ignore ".DS_Store", "._*", '~$*', "*.tmp"
+          Get-ChildItem -Recurse -Force -Name
+      - name: What PowerShell passes to a program
+        run: |
+          Set-PSDebug -Trace 1
+          python -c "import sys; print(sys.argv[1:])" --exclude "._*" --exclude '._*' --exclude ._* --exclude "*.tmp" --exclude "~$*" --exclude '~$*'
+      - name: PowerShell, no matching file in the current folder
+        run: ./commands.ps1; exit 0
+      - name: PowerShell, matching files in the current folder
+        run: |
+          Set-Content ._stray "x"
+          Set-Content x.tmp "x"
+          Set-Content y.tmp "x"
+          ./commands.ps1
+          Remove-Item ._stray, x.tmp, y.tmp
+          exit 0
+      - name: PowerShell, from inside the dataset folder
+        run: |
+          Set-Location my-dataset
+          Set-PSDebug -Trace 1
+          python ..\probe.py push . b --dry-run --exclude "*.tmp"
+          Write-Host "exit status: $LASTEXITCODE"
+          python ..\probe.py push . b --dry-run --exclude-from ..\dataset.ignore
+          Write-Host "exit status: $LASTEXITCODE"
+          exit 0
+      - name: PowerShell, the installed command where two files match
+        run: |
+          Set-Location my-dataset
+          $output = python ..\probe.py push . b --dry-run --exclude "*.tmp" 2>&1
+          if ("$output" -match "unexpected extra argument") {
+            ebrains-bucket-sync push . b --dry-run --exclude "*.tmp"
+            Write-Host "exit status: $LASTEXITCODE"
+          } else {
+            Write-Host "The pattern was not expanded, so the installed command is not run: it would ask for a login."
+          }
+          exit 0
+      - name: PowerShell, without the expansion of click
+        env:
+          PROBE_NO_EXPAND: "1"
+        run: |
+          Set-Content ._stray "x"
+          Set-Content x.tmp "x"
+          Set-Content y.tmp "x"
+          ./commands.ps1
+          Remove-Item ._stray, x.tmp, y.tmp
+          exit 0
+      - name: cmd, no matching file in the current folder
+        shell: cmd
+        run: commands.cmd & exit /b 0
+      - name: cmd, matching files in the current folder
+        shell: cmd
+        run: |
+          echo x> ._stray
+          echo x> x.tmp
+          echo x> y.tmp
+          call commands.cmd
+          exit /b 0
