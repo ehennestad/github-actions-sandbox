@@ -1,0 +1,30 @@
+name: Before/after tests
+
+# Trial of the matbox-actions before/after workflow: compares the tests a
+# pull request changed, and the examples in its description, on main and on
+# the pull request, and posts the result as a comment.
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, synchronize, reopened, edited ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  before-after:
+    name: Before/after tests
+    permissions:
+      contents: read
+      pull-requests: write
+    # Trial ref: switch to @v1 once matbox-actions releases this workflow
+    uses: ehennestad/matbox-actions/.github/workflows/before-after-tests-workflow.yml@claude/project-thread-ybgasz
+    with:
+      source_directory: code
+      tests_directory: tools/tests
+      # The requirements are not needed by the tests
+      install_requirements: false
+      matlab_release: latest
+      matlab_use_cache: true
