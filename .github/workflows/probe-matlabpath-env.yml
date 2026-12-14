@@ -1,0 +1,63 @@
+name: Probe MATLABPATH from GITHUB_ENV across run-command steps
+
+# matbox-actions calls savepath so that MatBox stays on the path in later
+# run-command steps, which each start a new MATLAB. savepath writes
+# pathdef.m into the MATLAB install, which setup-matlab caches. This probe
+# checks whether exporting MATLABPATH through GITHUB_ENV instead puts a
+# folder on the path of later run-command steps, and whether it leaves
+# pathdef.m unchanged.
+
+on:
+  push:
+    branches: [ investigate-matlabpath-env-across-run-command-steps ]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.release }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2022a, R2026a ]
+    steps:
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+      - name: Check whether run-command sets MATLABPATH itself
+        uses: matlab-actions/run-command@v3
+        with:
+          command: fprintf("MATLABPATH in MATLAB: ""%s""\n", getenv("MATLABPATH"))
+      - name: Install a function and export its folders through GITHUB_ENV
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            root = fullfile(getenv("RUNNER_TEMP"), "fake-toolbox", "code");
+            mkdir(fullfile(root, "+pkg"));
+            writelines(["function out = probeFunction()", "out = 42;", "end"], fullfile(root, "probeFunction.m"));
+            writelines(["function out = inner()", "out = 7;", "end"], fullfile(root, "+pkg", "inner.m"));
+            mkdir(fullfile(root, "subfolder"));
+            writelines(["function out = subFunction()", "out = 1;", "end"], fullfile(root, "subfolder", "subFunction.m"));
+            folders = genpath(root);
+            fid = fopen(getenv("GITHUB_ENV"), "a");
+            fprintf(fid, "MATLABPATH=%s\n", folders);
+            fclose(fid);
+            fprintf("exported: %s\n", folders)
+      - name: Mark time
+        run: touch "$RUNNER_TEMP/marker"; echo "MATLABPATH in shell: $MATLABPATH"
+      - name: Use the function in a new MATLAB
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            fprintf("MATLABPATH in MATLAB: ""%s""\n", getenv("MATLABPATH"))
+            fprintf("which probeFunction: %s\n", which("probeFunction"))
+            fprintf("which subFunction: %s\n", which("subFunction"))
+            fprintf("which pkg.inner: %s\n", which("pkg.inner"))
+            p = string(strsplit(path, pathsep));
+            fprintf("position of code folder on path: %d of %d\n", find(endsWith(p, "fake-toolbox/code"), 1), numel(p))
+            assert(probeFunction() == 42 && pkg.inner() == 7 && subFunction() == 1)
+      - name: Check that no pathdef.m changed
+        run: find / -name pathdef.m -newer "$RUNNER_TEMP/marker" 2>/dev/null | sed 's/^/changed: /'; echo "find done"
