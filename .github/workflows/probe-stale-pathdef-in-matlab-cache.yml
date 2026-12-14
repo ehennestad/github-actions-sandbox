@@ -1,0 +1,134 @@
+name: Probe stale pathdef.m in the setup-matlab cache
+
+# openMINDS_MATLAB CI warns "Name is nonexistent or not a directory" at
+# MATLAB startup for MatBox folders from earlier jobs. Hypothesis: savepath
+# writes pathdef.m into the MATLAB install, setup-matlab (cache: true) saves
+# that install in its post step on a cache miss, and later jobs restore a
+# pathdef.m naming folders that do not exist on the new runner.
+#
+# seed: cache miss (products: MATLAB gives a key no other run uses), adds a
+#   folder under RUNNER_TEMP to the path and calls savepath.
+# restore-cached: cache hit on the key seed saved; reports startup.
+# restore-uncached: same release without the cache; control.
+# savepath-target: no cache; shows which pathdef.m savepath changes with no
+#   user folder, with ~/Documents/MATLAB, and after userpath(RUNNER_TEMP).
+
+on:
+  push:
+    branches: [ investigate-stale-pathdef-in-matlab-cache ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    name: seed / ${{ matrix.release }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2022a, R2026a ]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          products: MATLAB
+          cache: true
+      - name: Report startup path
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); reportStartupPath
+      - name: Mark time
+        run: touch "$RUNNER_TEMP/marker"
+      - name: Add folder and save path
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); addFolderAndSavePath(fullfile(getenv("RUNNER_TEMP"), "stale-probe"))
+      - name: Find pathdef.m files changed by savepath
+        run: |
+          find / -name pathdef.m -newer "$RUNNER_TEMP/marker" 2>/dev/null | while read -r f; do
+            echo "changed: $f"; grep -n "stale-probe" "$f"
+          done
+
+  restore-cached:
+    name: restore-cached / ${{ matrix.release }}
+    needs: seed
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2022a, R2026a ]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          products: MATLAB
+          cache: true
+      - name: Report startup path
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); reportStartupPath
+
+  restore-uncached:
+    name: restore-uncached / ${{ matrix.release }}
+    needs: seed
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2022a, R2026a ]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          products: MATLAB
+      - name: Report startup path
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); reportStartupPath
+
+  savepath-target:
+    name: savepath-target / ${{ matrix.release }} / ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2022a, R2026a ]
+        variant: [ no-user-folder, documents-matlab, userpath-runner-temp ]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+      - name: Create $HOME/Documents/MATLAB
+        if: matrix.variant == 'documents-matlab'
+        run: mkdir -p "$HOME/Documents/MATLAB"
+      - name: Mark time
+        run: touch "$RUNNER_TEMP/marker"
+      - name: Add folder and save path
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            addpath("probe");
+            if "${{ matrix.variant }}" == "userpath-runner-temp"
+                userpath(getenv("RUNNER_TEMP"));
+            end
+            reportStartupPath
+            addFolderAndSavePath(fullfile(getenv("RUNNER_TEMP"), "stale-probe"))
+      - name: Find pathdef.m files changed by savepath
+        run: |
+          find / -name pathdef.m -newer "$RUNNER_TEMP/marker" 2>/dev/null | while read -r f; do
+            echo "changed: $f"; grep -n "stale-probe" "$f"
+          done
+      - name: Report path in a new MATLAB session
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); reportStartupPath
