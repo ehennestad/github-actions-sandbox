@@ -1,0 +1,55 @@
+name: Probe the userpath warning against a Documents folder
+
+# On a Linux runner MATLAB warns "Unable to locate a personal folder for
+# $documents/MATLAB" at startup, on userpath(), and in savepath. This probe
+# checks whether creating the folder before MATLAB starts removes all three,
+# and whether $HOME/Documents alone is enough.
+
+on:
+  push:
+    branches: [ investigate-documents-folder-userpath-warning ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.release }} / ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [ R2022a, R2026a ]
+        variant: [ baseline, documents, documents-matlab ]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+
+      - name: Create $HOME/Documents
+        if: matrix.variant == 'documents'
+        run: mkdir -p "$HOME/Documents"
+
+      - name: Create $HOME/Documents/MATLAB
+        if: matrix.variant == 'documents-matlab'
+        run: mkdir -p "$HOME/Documents/MATLAB"
+
+      - name: Show folders before MATLAB starts
+        run: |
+          echo "HOME=$HOME"
+          ls -la "$HOME" | grep -i documents || echo "no Documents folder in HOME"
+
+      - name: Run probe
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); probeUserpathWarning
+
+      - name: Show folders after MATLAB exits
+        if: always()
+        run: ls -laR "$HOME/Documents" 2>/dev/null || echo "no Documents folder in HOME"
