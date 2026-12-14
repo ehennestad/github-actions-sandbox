@@ -30,7 +30,8 @@ jobs:
       - name: Check whether run-command sets MATLABPATH itself
         uses: matlab-actions/run-command@v3
         with:
-          command: fprintf("MATLABPATH in MATLAB: ""%s""\n", getenv("MATLABPATH"))
+          command: |
+            fprintf("MATLABPATH in MATLAB: ""%s""\n", getenv("MATLABPATH"))
       - name: Install a function and export its folders through GITHUB_ENV
         uses: matlab-actions/run-command@v3
         with:
@@ -47,7 +48,9 @@ jobs:
             fclose(fid);
             fprintf("exported: %s\n", folders)
       - name: Mark time
-        run: touch "$RUNNER_TEMP/marker"; echo "MATLABPATH in shell: $MATLABPATH"
+        run: |
+          touch "$RUNNER_TEMP/marker"
+          echo "MATLABPATH in shell: $MATLABPATH"
       - name: Use the function in a new MATLAB
         uses: matlab-actions/run-command@v3
         with:
@@ -60,4 +63,5 @@ jobs:
             fprintf("position of code folder on path: %d of %d\n", find(endsWith(p, "fake-toolbox/code"), 1), numel(p))
             assert(probeFunction() == 42 && pkg.inner() == 7 && subFunction() == 1)
       - name: Check that no pathdef.m changed
-        run: find / -name pathdef.m -newer "$RUNNER_TEMP/marker" 2>/dev/null | sed 's/^/changed: /'; echo "find done"
+        run: |
+          find / -name pathdef.m -newer "$RUNNER_TEMP/marker" 2>/dev/null | sed 's/^/changed: /'; echo "find done"
