@@ -1,0 +1,39 @@
+name: Probe R2026b package path folders
+
+on:
+  push:
+    branches: [ investigate-r2026b-package-path-folders ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - no-folders-key
+          - folders-path-root
+          - folders-path-empty
+          - no-getting-started-file
+          - examples-in-docs
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up MATLAB R2026b
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2026b
+
+      # MATLAB R2026b aborts on Linux when it exits within about 10 s of
+      # loading a matlab.toml project, hence the pause.
+      - name: Run probe
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath("probe"); probePackagePathFolders("${{ matrix.case }}"); pause(15)
